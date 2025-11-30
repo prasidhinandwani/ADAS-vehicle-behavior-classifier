@@ -7,7 +7,66 @@ This repository contains a simple ADAS (Advanced Driver Assistance Systems) demo
 - Includes a scenario generator (`generate_scenarios.py`) that synthesizes labeled CSV training samples.
 
 ---
+**Methodology**
+1. Detection & Tracking Pipeline
+Tool: YOLOv8 Nano
+Approach: Real-time object detection on video frames; automatic multi-object tracking with unique IDs per vehicle.
+Output: Per-frame bounding boxes (x, y, w, h) and track IDs for each detected vehicle.
+2. Motion Estimation (Physics Engine)
+Tool: Kalman Filter (FilterPy library).
+State Vector: [x, y, vx, vy]: position and velocity in 2D.
+Time Step: Δt = 1/30 s (30 FPS video).
+Approach:
+Feed bounding box center (x, y) as noisy measurement at each frame.
+Kalman filter predicts and corrects state, yielding smooth velocity estimates (vx, vy).
+Compute acceleration (ax, ay) from velocity history.
+Maintain a sliding window of 30 frames (1 second) of motion features per vehicle.
+3. Behavior Classification
+Model: TensorFlow Lite quantized neural network.
+Input: Flattened 120-dimensional feature vector (4 features × 30 frames).
+Output: Three confidence scores: [brake_confidence, normal_confidence, swerve_confidence].
+Classification Rules:
+Swerve: High lateral velocity/acceleration  + confidence threshold + streak counter.
+Brake: High longitudinal deceleration + streak counter.
+Normal: Low motion signals + confidence threshold.
+Temporal Smoothing: Streak counters and hold frames to reduce flickering and false positives.
+4. Training Data Synthesis
+Tool: generate_scenarios.py
+Approach: Parametric scenario generation with physics-based motion models:
+Normal: Sinusoidal lane drift with small throttle fluctuations.
+Brake: Exponential deceleration ramping with ABS-like pulses.
+Swerve: Sigmoid lateral motion (lane change or evasion).
+Realism: Adds Gaussian noise to mimic sensor jitter and YOLO detection noise.
+Output: Labeled CSV files (timestamp, vx, vy, ax, ay) — one per 1-second window.
+---
+**Flowchart**
 
+<img width="568" height="254" alt="image" src="https://github.com/user-attachments/assets/6f041eb9-ef61-4fbe-8546-6f83614c100e" />
+
+---
+
+**Metrics**
+
+***Test set accuracy:*** 
+
+* Float32 model: 96.0%
+
+* Int8 quantized model: 95.6%
+
+***Confusion matrix:***
+
+ <img width="495" height="427" alt="image" src="https://github.com/user-attachments/assets/150b56e7-367f-4a4b-8e39-fc8bc2efec8a" />
+ 
+<img width="502" height="434" alt="image" src="https://github.com/user-attachments/assets/de9bdf94-5618-4ed2-a55d-dd0d061d69b0" />
+
+ 
+***Latency:***
+
+* Float32: 1ms
+
+* Int8: 1ms
+
+---
 **Project structure**
 
 - `main_video_adas.py` — main demo: reads a video, runs YOLO tracking, computes physics features, and classifies behavior using a TFLite model.
@@ -125,4 +184,5 @@ If you want the exact environment used to generate these files, see `installed_p
 
 
 ---
+
 
